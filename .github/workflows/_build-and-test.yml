@@ -1,0 +1,117 @@
+name: _ build and test
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: image name, without a tag (e.g. ghcr.io/owner/catshop)
+        required: true
+        type: string
+      tag:
+        description: tag to push next to the digest (e.g. the commit sha)
+        required: true
+        type: string
+    outputs:
+      image_digest:
+        description: Digest of built image
+        value: ${{ jobs.build.outputs.image_digest }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-deps
+      - name: Unit tests
+        working-directory: lab-03
+        run: python -m pytest tests -q
+
+  build:
+    needs: unit
+    runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: lab-03
+          push: true
+          tags: ${{ inputs.image }}:${{ inputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  qa:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: no-partner
+            profile: ""
+          - name: partner
+            profile: "partner"
+    env:
+      QA_IMAGE: ${{ inputs.image }}@${{ needs.build.outputs.image_digest }}
+      QA_BASE_URL: http://localhost:8080
+      QA_PROFILE: ${{ matrix.profile }}
+      COMPOSE_PROFILES: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: ./.github/actions/setup-deps
+        with:
+          working-directory: lab-03
+
+      - name: pull
+        run: docker pull "$QA_IMAGE"
+
+      - name: stack
+        run: docker compose -f lab-03/qa/compose.qa.yaml up -d --wait
+
+      - name: suite
+        run: python -m pytest lab-03/qa -q
+
+      - name: Stack logs (last 50 lines)
+        if: failure()
+        run: docker compose -f lab-03/qa/compose.qa.yaml logs --no-color --timestamps --tail=50
+
+      - name: Save stack logs
+        if: failure()
+        run: |
+          mkdir -p qa-logs
+          docker compose -f lab-03/qa/compose.qa.yaml logs --no-color --timestamps > qa-logs/compose.log
+
+      - name: Upload stack logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-logs-${{ matrix.name }}
+          path: qa-logs/
+          retention-days: 7
+
+      - id: teardown
+        if: always()
+        run: docker compose -f lab-03/qa/compose.qa.yaml down -v

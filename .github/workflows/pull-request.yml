@@ -1,0 +1,23 @@
+name: pull request
+
+on:
+  pull_request:
+
+# A called workflow can only keep or lower these, never raise them:
+# _build-and-test.yml pushes to GHCR, so packages: write has to be granted here.
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/_build-and-test.yml
+    with:
+      image: ghcr.io/${{ github.repository_owner }}/catshop
+      tag: ${{ github.sha }}
+
+  report:
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.ci.outputs.image_digest }} >> "$GITHUB_STEP_SUMMARY"
