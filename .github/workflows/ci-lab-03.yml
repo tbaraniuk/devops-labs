@@ -7,6 +7,13 @@ on:
       - ".github/workflows/ci-lab-03.yml"
       - ".github/workflows/_build-and-test.yml"
       - ".github/actions/setup-deps/**"
+  push:
+    branches: [main]
+    paths:
+      - "lab-03/**"
+      - ".github/workflows/ci-lab-03.yml"
+      - ".github/workflows/_build-and-test.yml"
+      - ".github/actions/setup-deps/**"
 
 permissions:
   contents: read
@@ -16,11 +23,14 @@ jobs:
   ci:
     uses: ./.github/workflows/_build-and-test.yml
     with:
+      working-directory: lab-03
       image: ghcr.io/${{ github.repository_owner }}/catshop
       tag: ${{ github.sha }}
+      qa: true
 
   report:
     needs: ci
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - run: echo ${{ needs.ci.outputs.image_digest }} >> "$GITHUB_STEP_SUMMARY"

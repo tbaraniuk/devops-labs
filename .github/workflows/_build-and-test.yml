@@ -3,6 +3,10 @@ name: _ build and test
 on:
   workflow_call:
     inputs:
+      working-directory:
+        description: the lab folder to test and build
+        required: true
+        type: string
       image:
         description: image name, without a tag
         required: true
@@ -11,6 +15,11 @@ on:
         description: tag to push next to the digest
         required: true
         type: string
+      qa:
+        description: run the QA suite from <working-directory>/qa against the pushed digest
+        required: false
+        type: boolean
+        default: false
     outputs:
       image_digest:
         description: Digest of built image
@@ -26,8 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-deps
+        with:
+          working-directory: ${{ inputs.working-directory }}
       - name: Unit tests
-        working-directory: lab-03
+        working-directory: ${{ inputs.working-directory }}
         run: python -m pytest tests -q
 
   build:
@@ -50,14 +61,20 @@ jobs:
       - uses: docker/build-push-action@v6
         id: build
         with:
-          context: lab-03
-          push: true
+          context: ${{ inputs.working-directory }}
+          # a pull request only proves the image builds; publishing is for main
+          push: ${{ github.event_name == 'push' }}
           tags: ${{ inputs.image }}:${{ inputs.tag }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # the label that ties the image to a commit
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          # scope = one cache per lab
+          cache-from: type=gha,scope=${{ inputs.working-directory }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.working-directory }}
 
   qa:
     needs: build
+    # QA pulls the published digest, so it runs only where something was published
+    if: inputs.qa && github.event_name == 'push'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -83,26 +100,26 @@ jobs:
 
       - uses: ./.github/actions/setup-deps
         with:
-          working-directory: lab-03
+          working-directory: ${{ inputs.working-directory }}
 
       - name: pull
         run: docker pull "$QA_IMAGE"
 
       - name: stack
-        run: docker compose -f lab-03/qa/compose.qa.yaml up -d --wait
+        run: docker compose -f ${{ inputs.working-directory }}/qa/compose.qa.yaml up -d --wait
 
       - name: suite
-        run: python -m pytest lab-03/qa -q
+        run: python -m pytest ${{ inputs.working-directory }}/qa -q
 
       - name: Stack logs (last 50 lines)
         if: failure()
-        run: docker compose -f lab-03/qa/compose.qa.yaml logs --no-color --timestamps --tail=50
+        run: docker compose -f ${{ inputs.working-directory }}/qa/compose.qa.yaml logs --no-color --timestamps --tail=50
 
       - name: Save stack logs
         if: failure()
         run: |
           mkdir -p qa-logs
-          docker compose -f lab-03/qa/compose.qa.yaml logs --no-color --timestamps > qa-logs/compose.log
+          docker compose -f ${{ inputs.working-directory }}/qa/compose.qa.yaml logs --no-color --timestamps > qa-logs/compose.log
 
       - name: Upload stack logs
         if: failure()
@@ -114,4 +131,4 @@ jobs:
 
       - id: teardown
         if: always()
-        run: docker compose -f lab-03/qa/compose.qa.yaml down -v
+        run: docker compose -f ${{ inputs.working-directory }}/qa/compose.qa.yaml down -v
