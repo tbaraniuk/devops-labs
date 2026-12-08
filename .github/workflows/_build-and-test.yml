@@ -4,11 +4,11 @@ on:
   workflow_call:
     inputs:
       image:
-        description: image name, without a tag (e.g. ghcr.io/owner/catshop)
+        description: image name, without a tag
         required: true
         type: string
       tag:
-        description: tag to push next to the digest (e.g. the commit sha)
+        description: tag to push next to the digest
         required: true
         type: string
     outputs:

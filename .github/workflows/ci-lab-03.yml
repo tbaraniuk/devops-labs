@@ -1,10 +1,13 @@
-name: pull request
+name: lab-03 - pull request
 
 on:
   pull_request:
+    paths:
+      - "lab-03/**"
+      - ".github/workflows/ci-lab-03.yml"
+      - ".github/workflows/_build-and-test.yml"
+      - ".github/actions/setup-deps/**"
 
-# A called workflow can only keep or lower these, never raise them:
-# _build-and-test.yml pushes to GHCR, so packages: write has to be granted here.
 permissions:
   contents: read
   packages: write
