@@ -14,3 +14,8 @@ variable "port" {
 variable "bind_ip" {
   type = string
 }
+
+variable "replicas" {
+  type    = number
+  default = 2
+}

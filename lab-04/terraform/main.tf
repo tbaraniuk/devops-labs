@@ -68,7 +68,7 @@ resource "docker_container" "db" {
 }
 
 resource "docker_container" "app" {
-  count = 2
+  count = var.replicas
 
   name  = "${var.name}-web-${count.index}"
   image = docker_image.nginx.image_id
