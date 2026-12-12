@@ -2,6 +2,9 @@ name: publish_lab
 
 on:
   pull_request:
+    paths:
+      - 'lab-02/**'
+      - '.github/workflows/publish-lab-02.yml'
   push:
     branches: [main]
     paths:
