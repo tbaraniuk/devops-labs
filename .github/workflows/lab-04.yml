@@ -25,10 +25,6 @@ permissions:
 jobs:
   deploy:
     uses: kse-ci-cd-basics-course/catshop-grader/.github/workflows/lab-04-deploy.yml@v1
-    with:
-      hcp_org: ${{ vars.TF_CLOUD_ORGANIZATION }}
-    secrets:
-      TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
 
   config:
     name: "section · config"
