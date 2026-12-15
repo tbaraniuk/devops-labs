@@ -69,18 +69,14 @@ jobs:
         id: build
         with:
           context: ${{ inputs.working-directory }}
-          # a pull request only proves the image builds; publishing is for main
           push: ${{ github.event_name == 'push' }}
           tags: ${{ inputs.image }}:${{ inputs.tag }}
-          # the label that ties the image to a commit
           labels: org.opencontainers.image.revision=${{ github.sha }}
-          # scope = one cache per lab
           cache-from: type=gha,scope=${{ inputs.working-directory }}
           cache-to: type=gha,mode=max,scope=${{ inputs.working-directory }}
 
   qa:
     needs: build
-    # QA pulls the published digest, so it runs only where something was published
     if: inputs.qa && github.event_name == 'push'
     runs-on: ubuntu-latest
     strategy:
@@ -148,7 +144,6 @@ jobs:
         run: docker compose -f ${{ inputs.working-directory }}/qa/compose.qa.yaml down -v
 
   publish:
-    # reachable only through QA: skipped whenever qa is skipped or fails
     needs: [build, qa]
     runs-on: ubuntu-latest
     steps:
