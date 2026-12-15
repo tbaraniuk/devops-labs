@@ -146,3 +146,20 @@ jobs:
       - id: teardown
         if: always()
         run: docker compose -f ${{ inputs.working-directory }}/qa/compose.qa.yaml down -v
+
+  publish:
+    # reachable only through QA: skipped whenever qa is skipped or fails
+    needs: [build, qa]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write published.txt
+        env:
+          DIGEST: ${{ needs.build.outputs.image_digest }}
+        run: echo "$DIGEST" > ${{ inputs.working-directory }}/published.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published
+          path: ${{ inputs.working-directory }}/published.txt
