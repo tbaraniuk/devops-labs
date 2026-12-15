@@ -7,6 +7,3 @@
 
 **Saving:** about 1 s on installing dependencies (10 s → 9 s). The whole run was not faster
 (runner noise).
-
-The cache works (miss in the cold run, hit in the warm one), but the app has only a few light
-dependencies, so there is little to save.
