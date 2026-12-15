@@ -19,8 +19,6 @@ permissions:
   contents: read
   packages: write
 
-# one run per ref: a newer push replaces the older run of the same branch or PR,
-# but never cancels a run on main, which may be publishing
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
