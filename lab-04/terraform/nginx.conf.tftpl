@@ -7,10 +7,6 @@ upstream web {
 server {
     listen 80;
 
-    location = /health {
-        return 200 "ok\n";
-    }
-
     location / {
         proxy_pass http://web;
     }
