@@ -211,7 +211,7 @@ def whoami():
         env=APP_ENV,
         instance=INSTANCE_ID,
         forwarded_for=request.headers.get("X-Forwarded-For"),
-        request_id=request.headers.get("X-Request-ID"),
+        request_id=g.request_id,
     )
 
 
@@ -228,6 +228,7 @@ def visits():
         n = bump_db() if DATABASE_URL else bump_file()
         return jsonify(visits=n, store="postgres" if DATABASE_URL else "file", env=APP_ENV)
     except Exception as exc:  # noqa: BLE001
+        event(logging.ERROR, "visits_failed", exception_type=type(exc).__name__)
         return jsonify(error=type(exc).__name__, store="postgres" if DATABASE_URL else "file"), 503
 
 

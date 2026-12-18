@@ -53,10 +53,8 @@ New events are added here in the same change that adds them to the code.
 | `db_gave_up` | ERROR | `max_attempts` | `init_db` |
 | `request_completed` | INFO (1xx, 2xx, 3xx) | `method`, `route`, `status`, `duration_ms` | request hook |
 | `request_rejected` | WARN (4xx) | `method`, `route`, `status`, `duration_ms` | request hook |
+| `visits_failed` | ERROR | `exception_type` | `/visits` handler |
 | `request_failed` | ERROR | `method`, `route`, `status`, `duration_ms`, and when an exception caused it `exception_type`, `exc_info` | request hook, 5xx |
-
-`ready` and `visits` currently return `str(exc)[:200]` in the response body. That is a response,
-not a log, but it has the same leak. Same fix: `exception_type` only.
 
 ## Deliberate deviations from the team conventions
 
