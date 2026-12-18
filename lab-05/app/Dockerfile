@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY app.py config.py jsonlog.py metrics.py .
 
 RUN useradd --system --no-create-home app
 USER app

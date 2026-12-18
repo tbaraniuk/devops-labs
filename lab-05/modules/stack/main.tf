@@ -74,7 +74,7 @@ resource "docker_container" "proxy" {
 
   upload {
     file = "/etc/nginx/conf.d/default.conf"
-    content = templatefile("${path.module}/proxy.conf.tftpl", {
+    content = templatefile("${path.module}/nginx.conf.tftpl", {
       app_names = docker_container.app_container[*].name
     })
   }
