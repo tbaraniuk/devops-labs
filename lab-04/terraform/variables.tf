@@ -19,3 +19,8 @@ variable "replicas" {
   type    = number
   default = 2
 }
+
+variable "public_url" {
+  type    = string
+  default = ""
+}
