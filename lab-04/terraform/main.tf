@@ -79,7 +79,7 @@ resource "docker_container" "app" {
 
   upload {
     file    = "/etc/nginx/conf.d/default.conf"
-    content = file("${path.module}/web.conf.tftpl")
+    content = file("${path.module}/web.conf")
   }
 }
 
