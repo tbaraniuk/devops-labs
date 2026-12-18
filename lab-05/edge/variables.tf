@@ -9,3 +9,8 @@ variable "port" {
 variable "bind_ip" {
   type = string
 }
+
+variable "environments" {
+  type    = list(string)
+  default = ["integration", "prod"]
+}

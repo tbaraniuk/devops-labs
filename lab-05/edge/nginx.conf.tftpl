@@ -10,19 +10,13 @@ server {
         return 200 "ok\n";
     }
 
-    location /integration/ {
-        set $upstream http://integration-proxy:80;
-        rewrite ^/integration/(.*)$ /$1 break;
+%{ for env in environments }
+    location /${env}/ {
+        set $upstream http://${env}-proxy:80;
+        rewrite ^/${env}/(.*)$ /$1 break;
         proxy_pass $upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
     }
-
-    location /prod/ {
-        set $upstream http://prod-proxy:80;
-        rewrite ^/prod/(.*)$ /$1 break;
-        proxy_pass $upstream;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;
-    }
+%{ endfor }
 }
