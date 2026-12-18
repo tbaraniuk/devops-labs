@@ -1,0 +1,200 @@
+# Lab 5 — one image, built once, deployed to two environments.
+#
+#   build ──> resolve ──> edge ──> integration ──> prod
+#
+# A pull request builds and resolves the image, then only PLANS edge and
+# integration. It never applies, and `prod` does not run at all: a job that
+# claims `prod` waits for the protection rule even if all it does is plan.
+name: lab 5
+
+on:
+  push:
+    branches: [main]
+    paths: ["lab-05/**", ".github/workflows/lab-05.yml"]
+  pull_request:
+    paths: ["lab-05/**", ".github/workflows/lab-05.yml"]
+  workflow_dispatch:
+    inputs:
+      clear_space:
+        description: "Remove every container in my space before applying (lab 4 still holds the port)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ref: ${{ steps.name.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: name
+        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/catshop:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: lab-05/app
+          push: true
+          provenance: false
+          tags: ${{ steps.name.outputs.ref }}
+
+  resolve:
+    needs: build
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.digest.outputs.image }}
+    steps:
+      # The one place the digest is decided. Everything after this job gets the
+      # reference with @sha256:..., never the tag.
+      - id: digest
+        run: |
+          ref="${{ needs.build.outputs.ref }}"
+          digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')"
+          echo "image=${ref%:*}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "resolved ${ref} -> ${digest}"
+
+  edge:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # without this there is no token and no certificate
+    defaults:
+      run:
+        working-directory: lab-05/edge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - id: cert
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-cert@v1
+        with: { signer: https://grizik.tech }
+      - id: state
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-state@v1
+        with:
+          login: ${{ steps.cert.outputs.login }}
+          state_name: lab-05-edge
+      - name: clear the space (lab 4 holds the port)
+        if: inputs.clear_space
+        working-directory: .
+        run: |
+          ids="$(docker ps -aq)"
+          [ -z "$ids" ] || docker rm -f $ids
+      - run: |
+          terraform init -no-color -reconfigure \
+            -backend-config="address=${{ steps.state.outputs.address }}" \
+            -backend-config="lock_address=${{ steps.state.outputs.lock_address }}" \
+            -backend-config="unlock_address=${{ steps.state.outputs.lock_address }}"
+      - name: plan
+        if: github.event_name == 'pull_request'
+        run: terraform plan -no-color -input=false
+      - name: apply
+        if: github.event_name != 'pull_request'
+        run: terraform apply -no-color -input=false -auto-approve
+
+  integration:
+    needs: [resolve, edge]
+    runs-on: ubuntu-24.04
+    environment:
+      name: integration
+      url: https://grizik.tech/${{ github.repository_owner }}/integration/
+    defaults:
+      run:
+        working-directory: lab-05/envs/integration
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_image: ${{ needs.resolve.outputs.image }}
+      TF_VAR_git_sha: ${{ github.sha }}
+      TF_VAR_cat_greeting: ${{ vars.CAT_GREETING }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - id: cert
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-cert@v1
+        with: { signer: https://grizik.tech }
+      - id: state
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-state@v1
+        with:
+          login: ${{ steps.cert.outputs.login }}
+          state_name: lab-05-integration
+      - run: |
+          terraform init -no-color -reconfigure \
+            -backend-config="address=${{ steps.state.outputs.address }}" \
+            -backend-config="lock_address=${{ steps.state.outputs.lock_address }}" \
+            -backend-config="unlock_address=${{ steps.state.outputs.lock_address }}"
+      # secrets are given to the two steps that need them, not to the whole job
+      - name: plan
+        if: github.event_name == 'pull_request'
+        env:
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+          TF_VAR_app_secret: ${{ secrets.APP_SECRET }}
+        run: terraform plan -no-color -input=false
+      - name: apply
+        if: github.event_name != 'pull_request'
+        env:
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+          TF_VAR_app_secret: ${{ secrets.APP_SECRET }}
+        run: terraform apply -no-color -input=false -auto-approve
+      - name: wait until integration answers
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        run: |
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors \
+            "${TF_VAR_public_url%/}/integration/ready"
+
+  prod:
+    needs: [resolve, integration]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment:
+      name: prod
+      url: https://grizik.tech/${{ github.repository_owner }}/prod/
+    defaults:
+      run:
+        working-directory: lab-05/envs/prod
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_image: ${{ needs.resolve.outputs.image }}
+      TF_VAR_git_sha: ${{ github.sha }}
+      TF_VAR_cat_greeting: ${{ vars.CAT_GREETING }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - id: cert
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-cert@v1
+        with: { signer: https://grizik.tech }
+      - id: state
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-state@v1
+        with:
+          login: ${{ steps.cert.outputs.login }}
+          state_name: lab-05-prod
+      - run: |
+          terraform init -no-color -reconfigure \
+            -backend-config="address=${{ steps.state.outputs.address }}" \
+            -backend-config="lock_address=${{ steps.state.outputs.lock_address }}" \
+            -backend-config="unlock_address=${{ steps.state.outputs.lock_address }}"
+      - name: apply
+        env:
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+          TF_VAR_app_secret: ${{ secrets.APP_SECRET }}
+        run: terraform apply -no-color -input=false -auto-approve
+      - name: wait until prod answers
+        working-directory: .
+        run: |
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors \
+            "${TF_VAR_public_url%/}/prod/ready"
