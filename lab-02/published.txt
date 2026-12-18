@@ -1,0 +1,1 @@
+ghcr.io/tbaraniuk/devops-labs@sha256:4c51ee57af9b6bc646132e70504877f6bcb997bacd6e13966e2b62f2594cf858
