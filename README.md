@@ -1,3 +1,70 @@
+# devops-labs: catshop from a laptop to two environments
+
+My repository for the KSE CI/CD course. Each lab lives in its own folder and arrives through its own
+pull request. The course's own instructions are kept unchanged below, under
+[The course handout](#the-course-handout).
+
+## What runs today
+
+```
+push / Run workflow ──> build ──> resolve ──> edge ──> integration ──> prod
+                       (GHCR)   (one digest)  (front door)   (apply + /ready)   (human approval, apply + /ready)
+```
+
+- **Workflow:** `.github/workflows/lab-05.yml` (`lab 5`). It builds `lab-05/app` once and pushes it
+  to `ghcr.io/tbaraniuk/catshop:sha-<commit>`. `resolve` turns that tag into a digest, and every
+  deploy job gets the `@sha256:` reference, never the tag, so integration and prod run the same bytes.
+  A pull request only builds and plans; `prod` does not run on pull requests at all.
+- **Terraform:** three roots, three states. `lab-05/edge` owns the only published port
+  (`127.0.0.1:<port>`) and the `edge-net` network. `lab-05/envs/integration` and `lab-05/envs/prod`
+  both call `lab-05/modules/stack`: a network, Postgres with its volume, two app copies from one
+  `count`, and an nginx proxy.
+- **State:** the course's `http` backend on grizik.tech, one locked state per root
+  (`lab-05-edge`, `lab-05-integration`, `lab-05-prod`). `backend.tf` holds no address and no
+  credential; both come from `terraform init -backend-config` inside the run.
+- **Credentials:** none are stored. Each job trades its GitHub OIDC token for a one-hour SSH
+  certificate and a state token (`catshop-cert`, `catshop-state`). `DB_PASSWORD` and `APP_SECRET`
+  are environment secrets and `CAT_GREETING` is an environment variable, with different values in
+  `integration` and `prod`.
+- **Gate:** the `prod` environment needs a required reviewer (me), with admin bypass off. It is
+  deployable from `main` only. While lab 6 was being graded, the branch `lab-06-pr` was temporarily
+  allowed as well; it is removed before merging.
+- **Observability:** the app exposes `/metrics` (request counter, error counter, latency histogram)
+  and writes JSON logs with a request id (`lab-06/LOGGING.md`). The course VictoriaMetrics scrapes
+  `/<env>/metrics/<copy>` over loopback; the front door answers 403 to anything that came through
+  Caddy. Queries and their answers are in `lab-06/QUERIES.md`.
+
+## Where to look
+
+| URL | what it is |
+|---|---|
+| https://grizik.tech/tbaraniuk/integration/ | integration (`/health`, `/ready`, `/version`, `/whoami`, `/cats`, `/visits`) |
+| https://grizik.tech/tbaraniuk/prod/ | prod, same endpoints, same digest in `/version`, different hash in `/ready` |
+| https://grizik.tech/obs/vmui/ | the course metrics; mine are `{student="tbaraniuk"}` |
+
+## How to deploy
+
+**Actions → lab 5 → Run workflow** on `main`, then approve `prod` when it asks. Tick `clear_space`
+only if something else (the lab 4 stack) still holds the port. A pull request that touches
+`lab-05/` runs the same workflow as a plan.
+
+## The labs
+
+| folder | what it is | pull request |
+|---|---|---|
+| `lab-01/` | Dockerfile and compose stack | #1 |
+| `lab-02/` | tests, build, publish to GHCR | #2 |
+| `lab-03/` | reusable workflow, composite action, caches | #5 |
+| `lab-04/` | the stack in Terraform with remote state | #6 |
+| `lab-05/` | two environments from one image, edge, promotion | #10 |
+| `lab-06/` | metrics, JSON logs, scrape routes, queries | #11 |
+
+Labs 3 to 6 are still open pull requests, so a branch shows only the labs merged into it.
+
+---
+
+# The course handout
+
 # catshop-labs — your repository for the whole course
 
 One repository. One folder per lab. Every lab lands here, so by December this repo *is* your
