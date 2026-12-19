@@ -1,0 +1,15 @@
+upstream web {
+%{ for b in backends ~}
+    server ${b}:80 max_fails=1 fail_timeout=5s;
+%{ endfor ~}
+}
+
+server {
+    listen 80;
+
+    location / {
+        proxy_pass http://web;
+        proxy_connect_timeout 1s;
+        proxy_next_upstream error timeout;
+    }
+}
